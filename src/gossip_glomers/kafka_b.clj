@@ -184,3 +184,8 @@
   (util/handle-messages-v2 handler))
 
 
+;; ideas:
+;;   tune BATCH_SIZE?
+;;   we store log-offset -> item
+;;    what if we changed to log -> items
+;;    or log-chunk -> items; on a poll, read the next chunk
