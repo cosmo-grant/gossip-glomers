@@ -122,6 +122,7 @@
                                                         :body {:type "read"
                                                                :key (str k "-commit-offset")}}))]))
                     (mapv (fn [[k promise]] [k (get-in @promise [:body :value])]))
+                    (remove (fn [[k offset]] (nil? offset)))
                     (into {}))]
      (util/send! (with-id (util/reply in {:type "list_committed_offsets_ok" :offsets stuff}))))))
 
