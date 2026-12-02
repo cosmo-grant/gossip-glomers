@@ -28,7 +28,7 @@
 
 (def *me (atom nil))
 
-(def BATCH_SIZE 5)
+(def BATCH_SIZE 20)
 (def *msg-id-counter (atom 1))
 
 (def *reply-promises (atom {})) ;; msg-id -> promise
@@ -77,16 +77,16 @@
 
                               [k (->> (range start-offset (inc end-offset))
                                       (mapv (fn [offset]
-                                              [offset (promise-send! (with-id {:src @*me}
-                                                                       :dest "seq-kv"
-                                                                       :body {:type "read"}
-                                                                       :key (str k "-" offset)))])
+                                              [offset (promise-send! (with-id {:src @*me
+                                                                               :dest "seq-kv"
+                                                                               :body {:type "read"
+                                                                                      :key (str k "-" offset)}}))]))
 
-                                            (mapv (fn [[offset promise]] [offset @promise]))
-                                            (mapv (fn [[offset response]]
-                                                    [offset (get-in response [:body :value])]))
+                                      (mapv (fn [[offset promise]] [offset @promise]))
+                                      (mapv (fn [[offset response]]
+                                              [offset (get-in response [:body :value])]))
 
-                                            (take-while (fn [[offset item]] (some? item)))))])))
+                                      (take-while (fn [[offset item]] (some? item))))])))
                     (into {}))]
 
      (util/send! (with-id (util/reply in {:type "poll_ok" :msgs stuff}))))))
@@ -145,7 +145,7 @@
                                                    :key (str k "-offset")}}))
          previous-offset-value (get-in response [:body :value]
                                  ;; default
-                                       0)
+                                       -1)
          new-offset-value (inc previous-offset-value)
          response @(promise-send! (with-id {:src @*me
                                             :dest "lin-kv"
@@ -157,7 +157,13 @@
      (if (get-in response [:body :code])
        ;; cas error, we're out of date, try again
        (send in)
-       (util/send! (with-id (util/reply in {:type "send_ok" :offset new-offset-value})))))))
+       (do
+         (util/send! (with-id {:src @*me 
+                               :dest "seq-kv" 
+                               :body {:type "write"
+                                      :key (str k "-" new-offset-value)
+                                      :value item}}))
+         (util/send! (with-id (util/reply in {:type "send_ok" :offset new-offset-value}))))))))
 
 (defn handler [in]
   (tap> [:RECV in])
