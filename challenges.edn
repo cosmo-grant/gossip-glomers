@@ -76,4 +76,11 @@
                                        "--time-limit" "20"
                                        "--rate" "1000"]}
 
- }
+ "kafka-b" {:challenge/ns gossip-glomers.kafka-b
+            :challenge/workload "kafka"
+            :challenge/maelstrom-args ["--node-count" "2"
+                                       "--concurrency" "2n"
+                                       "--time-limit" "20"
+                                       "--rate" "1000"]}}
+
+ 
