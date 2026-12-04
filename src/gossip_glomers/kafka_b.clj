@@ -1,4 +1,4 @@
-;; send, e.g. store 666 in k1 
+;; send, e.g. store 666 in k1
 ;;   1. GET OFFSET. Store offset-per-log in lin-kv, read-inc-cas in a loop, breaking when cas succeeds.  k1 -> 1000
 ;;   2. STORE OFFSET-ITEM. Store item in seq-kv under key <log>-<offset>. k1-1000 -> 666
 ;;   3. RETURN OFFSET
@@ -66,27 +66,25 @@
   (util/vthread
    (let [stuff (->> (get-in in [:body :offsets])
                     (mapv (fn [[k offset]]
-                            (let [k (name k)
-                                  response @(promise-send! (with-id {:src @*me
-                                                                     :dest "lin-kv"
-                                                                     :body {:type "read"
-                                                                            :key (str k "-offset")}}))
-                                  max-offset (get-in response [:body :value] 0)
-                                  start-offset offset
+                            (let [k (name k)]
+                              [k offset (promise-send! (with-id {:src @*me
+                                                                 :dest "lin-kv"
+                                                                 :body {:type "read"
+                                                                        :key (str k "-offset")}}))])))
+                    (mapv (fn [[k start-offset p]]
+                            (let [max-offset (get-in @p [:body :value] 0)
                                   end-offset (min (+ start-offset BATCH_SIZE) max-offset)]
-
-                              [k (->> (range start-offset (inc end-offset))
+                              [k (->> (range start-offset end-offset)
                                       (mapv (fn [offset]
                                               [offset (promise-send! (with-id {:src @*me
                                                                                :dest "seq-kv"
                                                                                :body {:type "read"
-                                                                                      :key (str k "-" offset)}}))]))
-
-                                      (mapv (fn [[offset promise]] [offset @promise]))
-                                      (mapv (fn [[offset response]]
-                                              [offset (get-in response [:body :value])]))
-
-                                      (take-while (fn [[offset item]] (some? item))))])))
+                                                                                      :key (str k "-" offset)}}))])))])))
+                    (mapv (fn [[k offset-promises]]
+                            [k (->> offset-promises
+                                    (mapv (fn [[offset p]]
+                                            [offset (get-in @p [:body :value])]))
+                                    (take-while (fn [[_ item]] (some? item))))]))
                     (into {}))]
 
      (util/send! (with-id (util/reply in {:type "poll_ok" :msgs stuff}))))))
@@ -128,7 +126,7 @@
      (util/send! (with-id (util/reply in {:type "list_committed_offsets_ok" :offsets stuff}))))))
 
 (defn send [in]
-;; send, e.g. store 666 in k1 
+;; send, e.g. store 666 in k1
 ;;   1. GET OFFSET. Store offset-per-log in lin-kv, read-inc-cas in a loop, breaking when cas succeeds.  k1 -> 1000
 ;;   2. STORE OFFSET-ITEM. Store item in seq-kv under key <log>-<offset>. k1-1000 -> 666
 ;;   3. RETURN OFFSET
@@ -159,8 +157,8 @@
        ;; cas error, we're out of date, try again
        (send in)
        (do
-         (util/send! (with-id {:src @*me 
-                               :dest "seq-kv" 
+         (util/send! (with-id {:src @*me
+                               :dest "seq-kv"
                                :body {:type "write"
                                       :key (str k "-" new-offset-value)
                                       :value item}}))
