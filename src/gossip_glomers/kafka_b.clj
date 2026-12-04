@@ -104,8 +104,9 @@
                            :dest "seq-kv"
                            :body {:type "write"
                                   :key (str (name k) "-commit-offset")
-                                  :value offset}}))
-     (util/send! (with-id (util/reply in {:type "commit_offsets_ok"}))))))
+                                  :value offset}})))
+   ;; TODO do we want to wait on replies?
+   (util/send! (with-id (util/reply in {:type "commit_offsets_ok"})))))
 
 (defn list-committed-offsets [in]
 
