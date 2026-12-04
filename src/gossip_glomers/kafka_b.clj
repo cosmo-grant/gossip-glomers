@@ -72,8 +72,8 @@
                                                                  :body {:type "read"
                                                                         :key (str k "-offset")}}))])))
                     (mapv (fn [[k start-offset p]]
-                            (let [max-offset (get-in @p [:body :value] 0)
-                                  end-offset (min (+ start-offset BATCH_SIZE) max-offset)]
+                            (let [last-offset (get-in @p [:body :value] -1)
+                                  end-offset (min (+ start-offset BATCH_SIZE) (inc last-offset))]
                               [k (->> (range start-offset end-offset)
                                       (mapv (fn [offset]
                                               [offset (promise-send! (with-id {:src @*me
