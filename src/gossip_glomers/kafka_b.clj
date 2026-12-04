@@ -21,9 +21,8 @@
 
 (ns gossip-glomers.kafka-b
   (:gen-class)
-  (:refer-clojure :exclude [read])
+  (:refer-clojure :exclude [read send])
   (:require
-   [hyperfiddle.rcf :as rcf]
    [gossip-glomers.util :as util]))
 
 (def *me (atom nil))
