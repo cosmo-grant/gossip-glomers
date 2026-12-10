@@ -27,8 +27,12 @@
 
 (def *me (atom nil))
 
-(def BATCH_SIZE 20)
+(def BATCH_SIZE 5)
 (def *msg-id-counter (atom 1))
+
+(def commit-store "lin-kv")
+(def offset-store "lin-kv")
+(def item-store "lin-kv")
 
 (def *reply-promises (atom {})) ;; msg-id -> promise
 
@@ -67,7 +71,7 @@
                     (mapv (fn [[k offset]]
                             (let [k (name k)]
                               [k offset (promise-send! (with-id {:src @*me
-                                                                 :dest "lin-kv"
+                                                                 :dest offset-store
                                                                  :body {:type "read"
                                                                         :key (str k "-offset")}}))])))
                     (mapv (fn [[k start-offset p]]
@@ -76,7 +80,7 @@
                               [k (->> (range start-offset end-offset)
                                       (mapv (fn [offset]
                                               [offset (promise-send! (with-id {:src @*me
-                                                                               :dest "seq-kv"
+                                                                               :dest item-store
                                                                                :body {:type "read"
                                                                                       :key (str k "-" offset)}}))])))])))
                     (mapv (fn [[k offset-promises]]
@@ -98,7 +102,7 @@
   (util/vthread
    (doseq [[k offset] (get-in in [:body :offsets])]
      (util/send! (with-id {:src @*me
-                           :dest "seq-kv"
+                           :dest commit-store
                            :body {:type "write"
                                   :key (str (name k) "-commit-offset")
                                   :value offset}})))
@@ -116,7 +120,7 @@
    (let [stuff (->> (get-in in [:body :keys])
                     (mapv (fn [k]
                             [k (promise-send! (with-id {:src @*me
-                                                        :dest "seq-kv"
+                                                        :dest commit-store
                                                         :body {:type "read"
                                                                :key (str k "-commit-offset")}}))]))
                     (mapv (fn [[k promise]] [k (get-in @promise [:body :value])]))
@@ -138,7 +142,7 @@
   (util/vthread
    (let [{k :key item :msg} (:body in)
          response @(promise-send! (with-id {:src @*me
-                                            :dest "lin-kv"
+                                            :dest offset-store
                                             :body {:type "read"
                                                    :key (str k "-offset")}}))
          previous-offset-value (get-in response [:body :value]
@@ -146,7 +150,7 @@
                                        -1)
          new-offset-value (inc previous-offset-value)
          response @(promise-send! (with-id {:src @*me
-                                            :dest "lin-kv"
+                                            :dest offset-store
                                             :body {:type "cas"
                                                    :key (str k "-offset")
                                                    :from previous-offset-value
@@ -157,7 +161,7 @@
        (send in)
        (do
          (util/send! (with-id {:src @*me
-                               :dest "seq-kv"
+                               :dest item-store
                                :body {:type "write"
                                       :key (str k "-" new-offset-value)
                                       :value item}}))
@@ -183,7 +187,9 @@
 
 
 ;; ideas:
-;;   tune BATCH_SIZE?
+;;   tune BATCH_SIZE?  x
+;;   switch seq -> lin  x
 ;;   we store log-offset -> item
 ;;    what if we changed to log -> items
 ;;    or log-chunk -> items; on a poll, read the next chunk
+;;   cache values?
